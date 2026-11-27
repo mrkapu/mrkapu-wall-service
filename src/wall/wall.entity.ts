@@ -127,6 +127,11 @@ export class WallPost {
   sharedAt?: Date;
   engagementScore?: number;
   rankingDebug?: Record<string, unknown>;
+  // Video posts a service provider archived, or that are over their plan's
+  // video limit (set by mrkapu-matrimonial-service provider/). Both keep
+  // the post off the wall.
+  archived?: boolean;
+  planArchived?: boolean;
 }
 
 export type WallPostDocument = HydratedDocument<WallPost>;
@@ -163,6 +168,8 @@ export const WallPostSchema = new Schema<WallPost>(
     sharedAt: { type: Date },
     engagementScore: { type: Number, default: 0 },
     rankingDebug: { type: Schema.Types.Mixed },
+    archived: { type: Boolean },
+    planArchived: { type: Boolean },
   },
   { timestamps: true },
 );

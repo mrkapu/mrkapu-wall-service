@@ -51,12 +51,7 @@ export class WallController {
     @Body() dto: CreateWallPostDto,
   ) {
     const actorId = this.wallService.getActorIdFromAuth(authorization);
-    if (dto.videoUrl?.trim() && !(await this.membershipGuard.canPostVideo(actorId))) {
-      throw new ForbiddenException({
-        error: 'UPGRADE_REQUIRED',
-        reason: 'video_requires_service_account',
-      });
-    }
+    if (dto.videoUrl?.trim()) await this.checkVideoAllowed(actorId);
     const dailyLimit = await this.membershipGuard.getDailyPostLimit(actorId);
     if (dailyLimit !== null) {
       const postedToday = await this.wallService.countPostsToday(actorId);
@@ -91,7 +86,29 @@ export class WallController {
     @Body() dto: EditWallPostDto,
   ) {
     const actorId = this.wallService.getActorIdFromAuth(authorization);
+    if (dto.videoUrl?.trim()) await this.checkVideoAllowed(actorId, postId);
     return this.wallService.editPost(postId, actorId, dto);
+  }
+
+  // Video is for service providers, up to their plan's number of active
+  // videos (archiving one frees a place).
+  private async checkVideoAllowed(actorId: string, exceptPostId?: string) {
+    if (!(await this.membershipGuard.canPostVideo(actorId))) {
+      throw new ForbiddenException({
+        error: 'UPGRADE_REQUIRED',
+        reason: 'video_requires_service_account',
+      });
+    }
+    const room = await this.membershipGuard.videoRoom(actorId, exceptPostId);
+    if (!room.ok) {
+      throw new ForbiddenException({
+        error: 'UPGRADE_REQUIRED',
+        reason: 'video_limit_reached',
+        limit: room.limit,
+        used: room.used,
+        message: `Your plan includes ${room.limit} active video${room.limit === 1 ? '' : 's'}. Archive one in My Business › Videos, or upgrade your plan.`,
+      });
+    }
   }
 
   @Get('posts')

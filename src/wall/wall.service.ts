@@ -235,7 +235,9 @@ export class WallService {
         return raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
     buildPostsFilter(tag, authorName) {
-        const clauses = [];
+        // Videos a provider archived, or that are over their plan's limit
+        // (matrimonial-service provider-enforcement.ts), stay off the wall.
+        const clauses = [{ archived: { $ne: true } }, { planArchived: { $ne: true } }];
         if (tag?.trim()) {
             const normalizedTag = this.normalizeTag(tag);
             if (!normalizedTag) {
@@ -253,9 +255,7 @@ export class WallService {
                 authorName: new RegExp(this.escapeRegExp(authorName.trim()), 'i'),
             });
         }
-        if (!clauses.length)
-            return {};
-        return clauses.length === 1 ? clauses[0] : { $and: clauses };
+        return { $and: clauses };
     }
     sanitizeListSort(sort) {
         return sort?.trim().toLowerCase() == 'trending' ? 'trending' : 'recent';

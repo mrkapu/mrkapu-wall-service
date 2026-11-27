@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Model } from 'mongoose';
+import { Connection, HydratedDocument, Model, Types, isValidObjectId } from 'mongoose';
+import { activeVideoFilter, planFromTier, videoLimitFor } from './provider-video-limits';
 
 @Schema({ collection: 'auth_users' })
 export class UserRef {
@@ -24,6 +25,7 @@ export interface UserMembership {
 export class MembershipGuardService {
   constructor(
     @InjectModel(UserRef.name) private readonly userRefModel: Model<UserRefDocument>,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   async getMembership(userId: string): Promise<UserMembership | null> {
@@ -56,6 +58,23 @@ export class MembershipGuardService {
   async canPostVideo(userId: string): Promise<boolean> {
     const membership = await this.getMembership(userId);
     return membership?.accountType === 'service_account';
+  }
+
+  // Whether a service provider has room for one more active video on their
+  // plan (provider-video-limits.ts). `exceptPostId`: the post being edited,
+  // which already counts if it has a video.
+  async videoRoom(userId: string, exceptPostId?: string): Promise<{ ok: boolean; used: number; limit: number }> {
+    const user = await this.userRefModel.findById(userId).select('service_tier service_tier_expires_at').lean().exec();
+    const plan = planFromTier(user?.service_tier, user?.service_tier_expires_at);
+    const pricing: any = await this.connection
+      .collection('pricing_config')
+      .findOne({}, { projection: { providerPlans: 1 } })
+      .catch(() => null);
+    const limit = videoLimitFor(plan, pricing?.providerPlans);
+    const filter: Record<string, unknown> = activeVideoFilter(userId);
+    if (exceptPostId && isValidObjectId(exceptPostId)) filter._id = { $ne: new Types.ObjectId(exceptPostId) };
+    const used = await this.connection.collection('wallposts').countDocuments(filter);
+    return { ok: used < limit, used, limit };
   }
 
   // Daily wall-post cap for personal accounts. null = unlimited.

@@ -50,7 +50,9 @@ export const AdvertisementCampaignSchema = new Schema<AdvertisementCampaign>(
     headline: { type: String },
     status: {
       type: String,
-      enum: ['draft', 'pending_payment', 'active', 'paused', 'completed'],
+      // in_review / rejected / withdrawn: service providers' wall ads
+      // (mrkapu-matrimonial-service provider.service.ts). Only 'active' is served.
+      enum: ['draft', 'pending_payment', 'in_review', 'active', 'paused', 'completed', 'rejected', 'withdrawn'],
       default: 'pending_payment',
       index: true,
     },
